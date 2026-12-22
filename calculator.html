@@ -1737,6 +1737,21 @@ function applyLocation(loc) {
   setStatus('');
 }
 
+function clearLocation() {
+  for (const id of ['lat', 'lon', 'utcOffset', 'ianaZone', 'placeLabel', 'utcOverride']) document.getElementById(id).value = '';
+  document.getElementById('locConfirm').style.display = 'none';
+  document.getElementById('tzOverrideRow').style.display = 'none';
+}
+
+// Older visits could save a retyped town beside the previous town's coordinates.
+function savedTownFits(d) {
+  if (d.place) return true;
+  const c = (d.city || '').toLowerCase().trim();
+  const known = CITY_DB.filter(x => x.d.toLowerCase() === c || x.n.toLowerCase() === c);
+  if (known.length) return known.some(x => Math.abs(x.lat - d.lat) < 0.5 && Math.abs(x.lon - d.lon) < 0.7);
+  return c.includes(',');   // a town picked from the list carries its full name
+}
+
 async function geocodeCity() {
   const city = document.getElementById('cityInput').value.trim();
   if (!city) { setStatus('Type your birth town or city first, then tap a suggestion or press Search Online.', true); return; }
@@ -1763,6 +1778,7 @@ async function geocodeCity() {
 
   for (const attempt of tries) {
     const results = await remoteSearch(attempt);
+    if (document.getElementById('cityInput').value.trim() !== city) return;   // retyped while searching
     if (results.length) {
       // If the user named a state/country after the comma, prefer the match there.
       let pick = results[0];
@@ -1837,6 +1853,7 @@ function acRender(list) {
   let reqId = 0;
 
   input.addEventListener('input', () => {
+    clearLocation();   // a retyped town must be found again: the old coordinates are not its own
     acSel = -1;
     const val = input.value;
     current = acLocalMatches(val);
@@ -2203,7 +2220,8 @@ function isChironRetro(dateUTC) {
 
 async function calculateChart() {
   const dateStr   = document.getElementById('bDate').value;
-  const timeStr   = document.getElementById('bTime').value || '12:00';
+  const timeGiven = document.getElementById('bTime').value;
+  const timeStr   = timeGiven || '12:00';   // no time: the chart is drawn for noon, and says so
   const latVal    = parseFloat(document.getElementById('lat').value);
   const lonVal    = parseFloat(document.getElementById('lon').value);
 
@@ -2236,7 +2254,7 @@ async function calculateChart() {
   }
   lastHistTZ = histTZ;
   if (isNaN(latVal) || isNaN(lonVal)) {
-    setStatus('Please look up your birth location first — type a city name and click Look Up.', true); return;
+    setStatus('Please choose your birth town first: tap it in the list, or press Search Online.', true); return;
   }
   if (isNaN(utcOff)) {
     setStatus('Please look up your birth location so the timezone can be set automatically.', true); return;
@@ -2309,14 +2327,18 @@ async function calculateChart() {
     for (const p of positions) p.house = getHouse(p.lon, cusps);
 
     // ── Render ───────────────────────────────────────────────────
-    renderResults(positions, cusps, { dateStr, timeStr, lat: latVal, lon: lonVal, utcOff });
+    renderResults(positions, cusps, { dateStr, timeStr, noTime: !timeGiven, lat: latVal, lon: lonVal, utcOff });
     renderDoorway(cusps);
 
     // Save birth details to localStorage so the form is pre-filled next visit
     try {
+      // A blank time is saved as blank, never as noon. A typed 12:00 stays unmarked,
+      // because this page also tells people who don't know their time to enter it.
       localStorage.setItem('ws88_chart', JSON.stringify({
         date:   dateStr,
-        time:   timeStr,
+        time:   timeGiven,
+        noTime: !timeGiven ? true : timeGiven === '12:00' ? undefined : false,
+        place:  document.getElementById('placeLabel').value,   // the town these coordinates belong to
         city:   document.getElementById('cityInput').value,
         lat:    document.getElementById('lat').value,
         lon:    document.getElementById('lon').value,
@@ -2443,6 +2465,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (d.date)   document.getElementById('bDate').value     = d.date;
     if (d.time)   document.getElementById('bTime').value     = d.time;
     if (d.city)   document.getElementById('cityInput').value = d.city;
+    if (!savedTownFits(d)) {
+      setStatus('Welcome back. Please choose your birth town once more, so your chart is drawn for the right place.');
+      d.lat = d.lon = d.utcOff = d.zone = '';
+    } else document.getElementById('placeLabel').value = d.place || d.city || '';
     if (d.lat)    document.getElementById('lat').value       = d.lat;
     if (d.lon)    document.getElementById('lon').value       = d.lon;
     if (d.utcOff) document.getElementById('utcOffset').value = d.utcOff;
@@ -2684,7 +2710,7 @@ function renderResults(positions, cusps, meta) {
   document.getElementById('rTitle').textContent = 'Natal Chart';
   const utcLabel = meta.utcOff >= 0 ? `UTC+${meta.utcOff}` : `UTC${meta.utcOff}`;
   document.getElementById('rSub').textContent =
-    `${meta.dateStr}  ·  ${meta.timeStr} local (${utcLabel})  ·  ${meta.lat.toFixed(2)}°, ${meta.lon.toFixed(2)}°`;
+    `${meta.dateStr}  ·  ${meta.timeStr} local (${utcLabel})${meta.noTime ? '  ·  no birth time given, so noon is used: set aside the Rising sign, houses and Midheaven' : ''}  ·  ${meta.lat.toFixed(2)}°, ${meta.lon.toFixed(2)}°`;
   renderDSTNotice(lastHistTZ);
 
   // Wheel
