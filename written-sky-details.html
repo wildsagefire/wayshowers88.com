@@ -401,8 +401,9 @@ const MONTHS = ['January','February','March','April','May','June','July','August
 const SIGNS = ['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
 const SKY_NAME = { moonrise:'The Moonrise', silverriver:'The Silver River', goldentide:'The Golden Tide' };
 // Natal moon phase — the same computation the finished map prints at its foot.
-const MOON_PHASES = ['new','waxing crescent','first quarter','waxing gibbous','full','waning gibbous','last quarter','waning crescent'];
-const moonPhaseName = (moonLon, sunLon) => MOON_PHASES[Math.floor((((moonLon - sunLon + 382.5) % 360)) / 45)];
+// Eight 45° phases, each STARTING at its point (0 New … 315 Balsamic): keep in step with moonphase.js in the report engine.
+const MOON_PHASES = ['New Moon','Crescent Moon','First Quarter Moon','Gibbous Moon','Full Moon','Disseminating Moon','Last Quarter Moon','Balsamic Moon'];
+const moonPhaseName = (moonLon, sunLon) => MOON_PHASES[Math.min(7, Math.floor((((moonLon - sunLon) % 360 + 360) % 360) / 45))];
 
 // ── populate date dropdowns ──
 (function(){
@@ -733,11 +734,11 @@ function confirmDetails(){
       const rising = SIGNS[Math.floor(cusps._asc/30)];
       readHTML = `The chart is cast. Sun in <b>${sunSign}</b>, Moon in <b>${moonSign}</b>, <b>${rising}</b> rising — we see you, ${first}.`;
       if (tz.verdict === 'stop') readHTML += ` <span class="fn">Your birth year falls in the era when American daylight saving was decided town by town, so we'll confirm your houses by hand before your map is drawn — your Sun and Moon are unaffected.</span>`;
-      moonHTML = `${SKY_NAME[sky]}. Born under a ${phase} moon — it will be inscribed at the foot of your map.`;
+      moonHTML = `${SKY_NAME[sky]}. Born under a ${phase} — it will be inscribed at the foot of your map.`;
       intake.instant = { sunSign, moonSign, rising, moonPhase: phase };
     } else {
       readHTML = `The chart is cast. Sun in <b>${sunSign}</b> — we see you, ${first}. Without a birth time the houses can't be fixed — we'll be in touch about what's still possible before anything is drawn.`;
-      moonHTML = `${SKY_NAME[sky]}. Born under a ${phase} moon — it will be inscribed at the foot of your map.`;
+      moonHTML = `${SKY_NAME[sky]}. Born under a ${phase} — it will be inscribed at the foot of your map.`;
       intake.instant = { sunSign, moonPhase: phase };
     }
   } catch(e){
